@@ -1,0 +1,4 @@
+/target/
+.local/
+.cargo-ok
+.DS_Store

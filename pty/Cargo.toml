@@ -1,0 +1,10 @@
+[package]
+name = "harnium-pty"
+edition = "2024"
+version = "0.1.0"
+publish = false
+license = "MIT"
+
+[dependencies]
+anyhow = "1"
+libc = "0.2"

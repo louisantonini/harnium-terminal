@@ -1,0 +1,2 @@
+vendor/alacritty_terminal contains Alacritty Terminal 0.26.0 with checkpoint support added to terminal and grid state. See vendor/alacritty_terminal/LICENSE-APACHE.
+vendor/vte contains VTE 0.15.0 with checkpoint support added to parser state. See vendor/vte/LICENSE-APACHE and vendor/vte/LICENSE-MIT.
