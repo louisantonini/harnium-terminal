@@ -8,7 +8,7 @@ use alacritty_terminal::{
     grid::Dimensions,
     index::{Column, Line},
     term::{
-        Config, TermMode as Mode,
+        ClipboardType, Config, TermMode as Mode,
         cell::{Cell, Flags},
     },
     vte::ansi::{Color, NamedColor, Processor, Rgb},
@@ -33,7 +33,10 @@ impl EventListener for Events {
     fn send_event(&self, event: Event) {
         if matches!(
             event,
-            Event::PtyWrite(_) | Event::ColorRequest(..) | Event::TextAreaSizeRequest(_)
+            Event::PtyWrite(_)
+                | Event::ColorRequest(..)
+                | Event::TextAreaSizeRequest(_)
+                | Event::ClipboardStore(ClipboardType::Clipboard, _)
         ) {
             let _ = self.0.send(event);
         }
@@ -47,6 +50,8 @@ pub struct Screen {
     parser: Processor,
     events: Receiver<Event>,
     pending: Vec<u8>,
+    clipboard_enabled: bool,
+    clipboard_request: Option<String>,
     size: Size,
     directory: Option<String>,
     mouse: u16,
@@ -89,6 +94,8 @@ impl Screen {
             parser: Processor::new(),
             events: rx,
             pending: vec![],
+            clipboard_enabled: false,
+            clipboard_request: None,
             size,
             directory: None,
             mouse: 0,
@@ -100,6 +107,21 @@ impl Screen {
     pub fn trim_cache(&mut self) {
         self.term.grid_mut().truncate();
     }
+    /// Opt in only on a live viewer. Never arm partway through a control
+    /// sequence restored from a checkpoint or started while inactive.
+    pub fn set_clipboard_requests(&mut self, enabled: bool) {
+        self.clipboard_enabled = enabled && (self.clipboard_enabled || self.pending.is_empty());
+        if !enabled {
+            self.clipboard_request = None;
+        }
+    }
+
+    /// The latest OSC 52 clipboard write since the last take. This is a
+    /// request for the viewer to authorize, never part of a checkpoint.
+    pub fn take_clipboard_request(&mut self) -> Option<String> {
+        self.clipboard_request.take()
+    }
+
     pub fn bracketed_paste(&self) -> bool {
         self.term.mode().contains(Mode::BRACKETED_PASTE)
     }
@@ -217,6 +239,12 @@ impl Screen {
         }
         for event in self.events.try_iter() {
             let answer = match event {
+                Event::ClipboardStore(_, text) => {
+                    if self.clipboard_enabled && !text.is_empty() && text.len() <= 65536 {
+                        self.clipboard_request = Some(text);
+                    }
+                    continue;
+                }
                 Event::PtyWrite(s) => s,
                 Event::TextAreaSizeRequest(f) => f(WindowSize {
                     num_cols: self.size.0,

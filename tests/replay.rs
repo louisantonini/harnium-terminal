@@ -80,3 +80,40 @@ fn records_and_checkpoints_validate_their_own_versions() {
     record[0] += 1;
     assert!(Record::read(&record[..]).is_err());
 }
+
+#[test]
+fn clipboard_is_a_transient_viewer_request() {
+    use harnium_terminal::{Screen, Size};
+    let mut screen = Screen::new(Size(40, 8));
+    let copy = b"\x1b]52;c;Q09QWQ==\x07";
+    screen.feed(copy);
+    assert_eq!(screen.take_clipboard_request(), None);
+    screen.set_clipboard_requests(true);
+    screen.feed(&copy[..8]);
+    let checkpoint = screen.checkpoint().unwrap();
+    screen.set_clipboard_requests(true);
+    screen.feed(&copy[8..]);
+    let mut restored = Screen::restore(&checkpoint).unwrap();
+    restored.set_clipboard_requests(true);
+    restored.feed(&copy[8..]);
+    assert_eq!(restored.take_clipboard_request(), None);
+    let mut restored = Screen::restore(&screen.checkpoint().unwrap()).unwrap();
+    assert_eq!(restored.take_clipboard_request(), None);
+    assert_eq!(screen.take_clipboard_request().as_deref(), Some("COPY"));
+    assert_eq!(screen.take_clipboard_request(), None);
+    for input in ["52;c;?", "52;p;Q09QWQ==", "52;c;!", "52;c;"] {
+        assert!(
+            screen
+                .feed(format!("\x1b]{input}\x07").as_bytes())
+                .1
+                .is_empty()
+        );
+        assert_eq!(screen.take_clipboard_request(), None);
+    }
+    screen.feed(copy);
+    screen.set_clipboard_requests(false);
+    assert_eq!(screen.take_clipboard_request(), None);
+    screen.set_clipboard_requests(true);
+    screen.feed(format!("\x1b]52;c;{}\x07", "QUFB".repeat(22000)).as_bytes());
+    assert_eq!(screen.take_clipboard_request(), None);
+}
